@@ -1,5 +1,5 @@
 -- Week 1-2 schema. No UPDATE of posted journal lines is allowed by the app.
--- Balances are derived: SUM(debit) / SUM(credit) per account.
+-- Balances are derived: SUM(debit) - SUM(credit) per account.
 
 CREATE TABLE IF NOT EXISTS accounts (
     id TEXT PRIMARY KEY,
