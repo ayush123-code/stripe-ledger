@@ -4,6 +4,7 @@ import logging
 from fastapi import FastAPI, Request, Response
 from stripe import SignatureVerificationError
 
+from stripe_ledger.archive import archive_raw_event
 from stripe_ledger.queue import send_stripe_event
 from stripe_ledger.stripe_sig import verify_stripe_signature
 
@@ -19,7 +20,7 @@ def healthz() -> dict[str, bool]:
 
 @app.post("/webhooks/stripe")
 async def stripe_webhook(request: Request) -> Response:
-    """Verify raw-body HMAC, enqueue the event, then 200. Does not post the ledger."""
+    """Verify raw-body HMAC, archive the body, enqueue, then 200. Does not post the ledger."""
     payload = await request.body()
     signature = request.headers.get("stripe-signature")
     try:
@@ -35,6 +36,12 @@ async def stripe_webhook(request: Request) -> Response:
 
     if not isinstance(event, dict) or not event.get("id") or not event.get("type"):
         return Response(status_code=400, content="missing event id or type")
+
+    try:
+        archive_raw_event(event["id"], payload)
+    except (OSError, ValueError):
+        log.exception("archive failed for %s", event.get("id"))
+        return Response(status_code=500, content="archive unavailable")
 
     try:
         send_stripe_event(event)

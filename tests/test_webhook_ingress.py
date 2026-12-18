@@ -1,4 +1,4 @@
-"""Week 3 ingress bar. 200 means queued, not booked. Worker is still idle."""
+"""Week 3 ingress bar. 200 means archived and queued, not booked."""
 
 import hashlib
 import hmac
@@ -47,18 +47,20 @@ def drain() -> list[str]:
 
 
 @pytest.fixture
-def client():
+def client(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "archive_dir", str(tmp_path))
     reset_queue_client()
     drain()
     yield TestClient(app)
     drain()
 
 
-def test_missing_signature_is_400_and_does_not_enqueue(client: TestClient) -> None:
+def test_missing_signature_is_400_and_does_not_enqueue(client: TestClient, tmp_path) -> None:
     body = json.dumps(EVENT).encode()
     response = client.post("/webhooks/stripe", content=body)
     assert response.status_code == 400
     assert drain() == []
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_bad_signature_is_400_and_does_not_enqueue(client: TestClient) -> None:
@@ -72,7 +74,9 @@ def test_bad_signature_is_400_and_does_not_enqueue(client: TestClient) -> None:
     assert drain() == []
 
 
-def test_valid_signature_returns_200_and_one_queue_message(client: TestClient) -> None:
+def test_valid_signature_returns_200_and_one_queue_message(
+    client: TestClient, tmp_path
+) -> None:
     body = json.dumps(EVENT).encode()
     response = client.post(
         "/webhooks/stripe",
@@ -85,3 +89,22 @@ def test_valid_signature_returns_200_and_one_queue_message(client: TestClient) -
     queued = json.loads(messages[0])
     assert queued["id"] == "evt_1"
     assert queued["type"] == "payment_intent.succeeded"
+    archived = tmp_path / "evt_1.json"
+    assert archived.read_bytes() == body
+
+
+def test_archive_failure_is_500_and_does_not_enqueue(
+    client: TestClient, monkeypatch
+) -> None:
+    def boom(event_id: str, payload: bytes) -> None:
+        raise OSError("disk full")
+
+    monkeypatch.setattr("stripe_ledger.ingress.app.archive_raw_event", boom)
+    body = json.dumps(EVENT).encode()
+    response = client.post(
+        "/webhooks/stripe",
+        content=body,
+        headers={"Stripe-Signature": signed_header(body)},
+    )
+    assert response.status_code == 500
+    assert drain() == []

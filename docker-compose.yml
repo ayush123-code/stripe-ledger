@@ -30,10 +30,12 @@ services:
       STRIPE_WEBHOOK_SECRET: whsec_test
       AWS_ACCESS_KEY_ID: local
       AWS_SECRET_ACCESS_KEY: local
+      ARCHIVE_DIR: /data/webhooks
     ports:
       - "8080:8080"
     volumes:
       - ./src:/app/src
+      - ./data:/data
     depends_on:
       postgres:
         condition: service_healthy
@@ -46,11 +48,17 @@ services:
     environment:
       DATABASE_URL: postgresql+psycopg://ledger:ledger@postgres:5432/ledger
       SQS_ENDPOINT_URL: http://elasticmq:9324
+      SQS_QUEUE_NAME: stripe-events
+      AWS_ACCESS_KEY_ID: local
+      AWS_SECRET_ACCESS_KEY: local
     volumes:
       - ./src:/app/src
+      - ./migrations:/app/migrations
     depends_on:
       postgres:
         condition: service_healthy
+      elasticmq:
+        condition: service_started
 
 volumes:
   postgres_data:

@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     aws_access_key_id: str = "local"
     aws_secret_access_key: str = "local"
     stripe_webhook_secret: str = "whsec_test"
+    archive_dir: str = "data/webhooks"
 
 
 settings = Settings()

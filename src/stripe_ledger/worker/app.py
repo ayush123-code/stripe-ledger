@@ -6,7 +6,7 @@ from decimal import Decimal
 
 from botocore.exceptions import BotoCoreError, ClientError
 
-from stripe_ledger.db import SessionLocal
+from stripe_ledger.db import SessionLocal, apply_schema
 from stripe_ledger.posting import Line, post_event
 from stripe_ledger.queue import queue_url, sqs_client
 
@@ -58,13 +58,13 @@ def handle(body: str) -> None:
     log.info("%s %s %s", result, event_id, event_type)
 
 
-def run_once() -> None:
+def run_once(wait_seconds: int = WAIT_SECONDS) -> None:
     client = sqs_client()
     url = queue_url()
     response = client.receive_message(
         QueueUrl=url,
         MaxNumberOfMessages=BATCH_SIZE,
-        WaitTimeSeconds=WAIT_SECONDS,
+        WaitTimeSeconds=wait_seconds,
     )
     for message in response.get("Messages", []):
         try:
@@ -78,6 +78,7 @@ def run_once() -> None:
 def main() -> None:
     signal.signal(signal.SIGINT, _request_stop)
     signal.signal(signal.SIGTERM, _request_stop)
+    apply_schema()
     log.info("worker polling SQS")
     while not _stopping:
         try:
