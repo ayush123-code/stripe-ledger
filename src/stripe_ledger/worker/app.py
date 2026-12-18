@@ -32,6 +32,14 @@ def lines_for(event: dict) -> list[Line] | None:
         cents = event["data"]["object"]["amount_received"]
         amount = Decimal(cents) / 100
         return [Line("cash", debit=amount), Line("revenue", credit=amount)]
+    if event["type"] == "refund.created":
+        cents = event["data"]["object"]["amount"]
+        amount = Decimal(cents) / 100
+        return [Line("revenue", debit=amount), Line("cash", credit=amount)]
+    if event["type"] == "refund.failed":
+        cents = event["data"]["object"]["amount"]
+        amount = Decimal(cents) / 100
+        return [Line("cash", debit=amount), Line("revenue", credit=amount)]
     return None
 
 
